@@ -21,16 +21,23 @@ does not modify `save:/core.lua`, `save:/inject.iet`, `save:/inject.lua`, or
 
 1. Switch the console to the second profile, launch Seedsow Lullaby, and press
    **Y** at the launcher to start its HTTP server on port 8080.
-2. In the kit's controller, press **Upload Console-Only Save**.
-3. Wait for the uploader to print the per-file checks, upload the 14 modules,
-   create the A aliases, clean `/hole`, and report `commit_rc=0x0`.
+2. In the kit's controller, press **Upload Console-Only Save**. The uploader
+   checks the latest `main` commit on the rushinz GitLab repo. If it differs
+   from the cached commit, it downloads the 14 modules first.
+3. Wait for the uploader to print the source commit, per-file checks, upload
+   the 14 modules, create the A aliases, clean `/hole`, and report
+   `commit_rc=0x0`.
 4. Relaunch Seedsow Lullaby.
 
-The uploader verifies each file's source size (32,000 bytes) and wire size
-(under 28,600 bytes, below the stock launcher `http.lua` 28,672-byte body
-cap) before writing. Larger modules have their comments and indentation
-stripped on the wire; line numbers are preserved. It uses the same `PUT /save`
-and commit sequence as the reference.
+The modules are not shipped with the kit. They are cached in `console-only/lua/`
+and refreshed from GitLab when the commit changes. If GitLab is unreachable,
+the cached copy is used.
+
+The uploader writes the prepared wire form. Raw source files may exceed 32,000
+bytes, but the wire form must stay under 28,600 bytes, below the stock launcher
+`http.lua` 28,672-byte body cap. Larger modules have their comments and
+indentation stripped on the wire; line numbers are preserved. It uses the same
+`PUT /save` and commit sequence as the reference.
 
 ### Command line
 
@@ -39,8 +46,10 @@ The same upload works without the controller:
 ```text
 node console-only/upload.cjs --host <console-ip>
 node console-only/upload.cjs --ip <console-ip>      (alias)
-node console-only/upload.cjs --check                (verify files only)
+node console-only/upload.cjs --check                (sync and verify files only)
 ```
+
+`--check` also refreshes the cached modules before verifying them.
 
 Without `--host`/`--ip`, the address comes from `NS2_CONSOLE` or
 `tools/console-host.txt`. `--host` also saves the address to
@@ -136,9 +145,9 @@ If a program does not start, kaiHEN shows a number:
 ## Files
 
 ```text
-lua/                the 14 reference modules, copied as-is from rushinz (latest
-                    supports the kaiHEN 20261128 recursive sdcard/ layout)
-upload.cjs          uploader / size verifier for the launcher HTTP server
+source.cjs          fetches the latest modules from the rushinz GitLab repo
+lua/                cached modules downloaded on upload (not shipped)
+upload.cjs          uploader / wire verifier for the launcher HTTP server
 LICENSE             GPL v2.0 (reference project)
 LICENSE-CivSwitchFS CivSwitchFS MIT notice
 ```

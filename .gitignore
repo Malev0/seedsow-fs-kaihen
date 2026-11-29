@@ -121,3 +121,6 @@ node_modules/
 __pycache__/
 *.pyc
 
+# Console-only Lua cache fetched from the rushinz repo
+console-only/lua/
+console-only/lua.next/

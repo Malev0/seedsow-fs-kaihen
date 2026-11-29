@@ -155,9 +155,11 @@ profile's save clean for the PC version.** The upload does not modify the stock
 
 1. Switch the console to the second profile, launch Seedsow Lullaby, and press
    **Y** at the launcher.
-2. In the controller, press **Upload Console-Only Save**. The uploader verifies
-   the source/wire sizes, uploads the 14 Lua modules, creates the A aliases,
-   cleans `/hole`, and commits the save. From a terminal, the same upload is
+2. In the controller, press **Upload Console-Only Save**. The uploader checks
+   the latest `main` commit on the rushinz GitLab repo and downloads the 14
+   modules if the cached commit differs. It verifies the prepared wire size,
+   uploads the modules, creates the A aliases, cleans `/hole`, and commits the
+   save. From a terminal, the same upload is
    `node console-only/upload.cjs --host <console-ip>` (or `--ip`); without an
    address it uses `NS2_CONSOLE` or `tools/console-host.txt`.
 3. Relaunch Seedsow Lullaby.

@@ -5,6 +5,10 @@
 // modules into the console's save:/ via the launcher HTTP server (port 8080),
 // then invoke nn::fs::CommitSaveData("save") to persist to NAND.
 //
+// The Lua modules are fetched from the rushinz GitLab repo on each upload. If
+// the latest main commit differs from the cached commit, all 14 modules are
+// downloaded again first.
+//
 // Adapted from rushinz/seedsow-semi-untethered. The save uses the original
 // slot A (Button A): exploita2.lua is uploaded as exploita.lua / exploit1.lua /
 // ax_exploita2.lua, exactly as the reference uploader does.
@@ -21,32 +25,13 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const {consoleHost, writeConsoleHost, FILE: HOST_FILE} = require('../tools/console-host.cjs');
+const {FILES, LUA_DIR, sync} = require('./source.cjs');
 
-const ROOT_DIR = path.resolve(__dirname, '..');
-const LUA_DIR = path.join(__dirname, 'lua');
-
-const UPLOAD_CAP = 32000; // source cap
+const UPLOAD_CAP = 32000; // prepared-wire safety cap
 // The upload runs against the stock launcher's http.lua, whose BODY_CAP is
 // 0x7000 (28,672) on current saves. Stay just under it, like the reference
 // uploader; comment/indent stripping brings the larger modules under the cap.
 const WIRE_CAP = 28600;
-
-const FILES = [
-  's2_rt.lua',
-  's2_prim.lua',
-  's2_fshlp.lua',
-  's2_fs.lua',
-  's2_wave.lua',
-  's2_race.lua',
-  's2_scan.lua',
-  's2_promote.lua',
-  's2_kh_ro.lua',
-  's2_kaihen.lua',
-  's2_main.lua',
-  'core2.lua',
-  'exploita2.lua',
-  'inject2.lua',
-];
 
 function resolveConsoleHost() {
   const fromEnv = (process.env.NS2_CONSOLE || '').trim();
@@ -106,10 +91,13 @@ function checkFiles() {
   for (const name of FILES) {
     const full = path.join(LUA_DIR, name);
     const lfLen = Buffer.byteLength(fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
-    if (lfLen <= 0 || lfLen > UPLOAD_CAP) {
-      throw Error(`${name} is ${lfLen} bytes (must be 1..${UPLOAD_CAP})`);
-    }
     const wire = prepareWireBytes(full);
+    // The console receives the prepared wire form, not the raw source. The
+    // latest upstream s2_wave.lua is slightly over 32,000 raw bytes but its
+    // stripped wire form is well under the 28,600 HTTP cap.
+    if (wire.length <= 0 || wire.length > UPLOAD_CAP) {
+      throw Error(`${name} wire is ${wire.length} bytes (must be 1..${UPLOAD_CAP})`);
+    }
     console.log(`OK  ${name.padEnd(16)} ${String(lfLen).padStart(6)} src / ${String(wire.length).padStart(6)} wire bytes`);
   }
 }
@@ -145,9 +133,12 @@ async function main() {
     }
   }
   if (hostArg) process.env.NS2_CONSOLE = saveConsoleHost(hostArg);
+  const source = await sync();
+  console.log('Console-only source: ' + (source.commit ? source.commit.slice(0, 8) : 'cached') +
+    (source.stale ? ' (using cached files)' : ''));
   checkFiles();
   if (check) {
-    console.log('All files verified under the source (32,000) and stock-launcher wire (28,600) caps.');
+    console.log('All files verified under the prepared wire (28,600) cap.');
     return;
   }
   const host = resolveConsoleHost();
