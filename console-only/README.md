@@ -90,40 +90,41 @@ The console-only chain needs kaiHEN on the SD card. In the controller, press
 **Prepare SD**, then choose the SD card's root folder. The kit downloads the
 latest kaiHEN release into its local `kaihen/` folder if it is missing.
 
-kaiHEN **20261123** and newer ship an `sdcard/` folder that mirrors the card.
-The kit copies its contents to the SD root, then adds the two files the
-console-only port reads from `/kaihen/bin`:
+kaiHEN **20261128** and newer ship an `sdcard/` folder that mirrors the card.
+The kit copies its contents to the SD root, then adds `bootstrap.bin` under
+`/kaihen/bin`:
 
 ```text
 <SD>/hbmenu.nro
+<SD>/kaihen/bin/ro/main
 <SD>/kaihen/bin/hen/main
 <SD>/kaihen/bin/game/main
 <SD>/kaihen/lib/*.so*          (libounce, libstdc++, Vulkan, OpenGL)
-<SD>/switch/ounceshell.nro
-<SD>/kaihen/bin/ro/main        (from the release root)
-<SD>/kaihen/bin/bootstrap.bin  (from the release root)
+<SD>/kaihen/system.json
+<SD>/switch/ounceshell/ounceshell.nro
+<SD>/kaihen/bin/bootstrap.bin
 <SD>/kaihen/licenses/...
 ```
 
-Older flat kaiHEN releases are still copied to the older layout. Existing
-files with the same names are replaced.
+20261123's root `ro/main` and older flat kaiHEN releases are still copied to
+their older layout. Existing files with the same names are replaced.
 
-If you set up the card by hand, extract the release ZIP to the SD card root
-(the console-only port moves `ro/`, `bootstrap.bin` and the contents of
-`sdcard/` into place on the first run), or copy the contents of `sdcard/` to
-the root and put `ro/main` and `bootstrap.bin` in `/kaihen/bin/`.
+If you set up the card by hand, extract the release ZIP to the SD card root,
+into `/kaihen/`, or into a `/kaihen-.../` folder. The console-only port merges
+`sdcard/` recursively into the card and moves `bootstrap.bin` to
+`/kaihen/bin/bootstrap.bin` on the first run. Alternatively, copy the contents
+of `sdcard/` to the root and put `bootstrap.bin` in `/kaihen/bin/`.
 
 Running the exploit also updates the card. If an extracted release folder with
-`bootstrap.bin` and `ro/` is on the card, the console-only port copies it into
-`/kaihen/` and `/switch/` when the installed `ro/main` differs from the
-release's. The PC flow stages the release's `sdcard/` tree on every run.
+`bootstrap.bin` and `sdcard/` or `ro/` is on the card, the console-only port
+merges it into `/kaihen/` and `/switch/`. The PC flow stages the release's
+`sdcard/` tree on every run.
 
 The shared libraries in `kaihen/lib` are required by dynamically linked
 homebrew. The kit stages the release's `sdcard/` folder itself, so the PC flow
 does not need a separate ns2jb checkout; the bundled engine already handles
 the retained FS staging. If you update kaiHEN by hand, copy the release's
-`sdcard/` folder to the card root as well as `ro/main` and `bootstrap.bin` to
-`/kaihen/bin/`.
+`sdcard/` folder to the card root and `bootstrap.bin` to `/kaihen/bin/`.
 
 If a program does not start, kaiHEN shows a number:
 
@@ -135,8 +136,8 @@ If a program does not start, kaiHEN shows a number:
 ## Files
 
 ```text
-lua/                the 14 reference modules (latest rushinz port; s2_kaihen.lua
-                    is updated for the kaiHEN 20261123 sdcard/ layout)
+lua/                the 14 reference modules, copied as-is from rushinz (latest
+                    supports the kaiHEN 20261128 recursive sdcard/ layout)
 upload.cjs          uploader / size verifier for the launcher HTTP server
 LICENSE             GPL v2.0 (reference project)
 LICENSE-CivSwitchFS CivSwitchFS MIT notice

@@ -64,23 +64,25 @@ node tools/update-kaihen.cjs <folder>
 **Open kaiHEN releases** opens the release page in the browser. `kaihen/` is
 git-ignored, so replacing its contents never touches the rest of this repository.
 
-kaiHEN **20261123** and newer ship an `sdcard/` folder that mirrors the card:
+kaiHEN **20261128** and newer ship an `sdcard/` folder that mirrors the card:
 
 ```text
 kaihen/bootstrap.bin
-kaihen/ro/main
-kaihen/sdcard/hbmenu.nro
+kaihen/sdcard/kaihen/bin/ro/main
 kaihen/sdcard/kaihen/bin/hen/main
 kaihen/sdcard/kaihen/bin/game/main
 kaihen/sdcard/kaihen/lib/*.so*
-kaihen/sdcard/switch/ounceshell.nro
+kaihen/sdcard/kaihen/system.json
+kaihen/sdcard/hbmenu.nro
+kaihen/sdcard/switch/ounceshell/ounceshell.nro
 kaihen/licenses/...
 ```
 
-The kit stages every file under `sdcard/` to the same path on the card. Older
-flat releases (`hbmenu.nro`, `hen/main`, `game/main`, `programs/`) are still
-accepted. The `kaihen/lib` shared libraries are required by dynamically linked
-homebrew.
+The kit stages every file under `sdcard/` to the same path on the card, and
+copies `sdcard/kaihen/bin/ro/main` to `kaihen/ro/main` for the PC pipeline.
+It also accepts 20261123's root `ro/main` and older flat releases
+(`hbmenu.nro`, `hen/main`, `game/main`, `programs/`). The `kaihen/lib` shared
+libraries are required by dynamically linked homebrew.
 
 kaiHEN 20261123 needs ns2jb from **24 November 2026 (commit `ae33da1`) or
 later**, which copies the release's `sdcard/` folder. This kit implements that
@@ -179,21 +181,23 @@ the kit downloads the latest release first, then copies:
 
 ```text
 <SD>/hbmenu.nro
+<SD>/kaihen/bin/ro/main
 <SD>/kaihen/bin/hen/main
 <SD>/kaihen/bin/game/main
 <SD>/kaihen/lib/*.so*          (libounce, libstdc++, Vulkan, OpenGL)
-<SD>/switch/ounceshell.nro
-<SD>/kaihen/bin/ro/main        (from the release root)
-<SD>/kaihen/bin/bootstrap.bin  (from the release root)
+<SD>/kaihen/system.json
+<SD>/switch/ounceshell/ounceshell.nro
+<SD>/kaihen/bin/bootstrap.bin
 <SD>/kaihen/licenses/...
 ```
 
-For kaiHEN **20261123** and newer, the kit copies the release's `sdcard/`
-folder to the card root and then adds `ro/main` and `bootstrap.bin` under
-`/kaihen/bin`. Older flat releases are still copied to the older layout. The
-`kaihen/lib` libraries are required by dynamically linked homebrew. Existing
-files with the same names are replaced. The full console-only instructions are
-in [`console-only/README.md`](console-only/README.md).
+For kaiHEN **20261128** and newer, the kit copies the release's `sdcard/`
+folder to the card root, including `kaihen/bin/ro/main`, `kaihen/system.json`
+and the nested `switch/ounceshell/ounceshell.nro`, then adds `bootstrap.bin`
+under `/kaihen/bin`. It also accepts 20261123's root `ro/main` and older flat
+releases. The `kaihen/lib` libraries are required by dynamically linked
+homebrew. Existing files with the same names are replaced. The full
+console-only instructions are in [`console-only/README.md`](console-only/README.md).
 
 Running the exploit also updates the card. The PC flow stages the release's
 `sdcard/` tree on every run. The console-only port copies an extracted release

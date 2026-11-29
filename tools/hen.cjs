@@ -9,8 +9,9 @@
 //
 // Requires:
 //   - a held FS endpoint with the kaiHEN RO replacement running (pipeline --hen)
-//   - the compiled kaiHEN release in <repo>/kaihen (bootstrap.bin and ro/main,
-//     plus either sdcard/ for 20261123+ or the flat hbmenu/hen/game layout)
+//   - the compiled kaiHEN release in <repo>/kaihen (bootstrap.bin and ro/main;
+//     20261128 keeps ro/main inside sdcard/, which the kit normalizes, and
+//     older flat releases use hbmenu/hen/game)
 //   - an SD card inserted (HEN stages /kaihen, /switch and /hbmenu.nro there)
 const fs = require('node:fs');
 const path = require('node:path');
@@ -62,7 +63,7 @@ async function probe() {
   return result;
 }
 
-// kaiHEN releases from 20261123 ship an sdcard/ folder that mirrors the card.
+// kaiHEN 20261123 and 20261128 ship an sdcard/ folder that mirrors the card.
 // Older releases keep the flat layout (hen/, game/, hbmenu.nro, programs/).
 function sdcardLayout(root) {
   const sdcard = path.join(root, 'sdcard');

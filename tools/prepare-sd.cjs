@@ -6,17 +6,18 @@
 // for the SD card root with the native folder picker, then copies the release
 // there, replacing files with the same names.
 //
-// kaiHEN 20261123+ ships an sdcard/ folder that mirrors the card:
+// kaiHEN 20261128+ ships an sdcard/ folder that mirrors the card:
 //   <SD>/hbmenu.nro
+//   <SD>/kaihen/bin/ro/main
 //   <SD>/kaihen/bin/hen/main
 //   <SD>/kaihen/bin/game/main
 //   <SD>/kaihen/lib/*.so*
-//   <SD>/switch/ounceshell.nro
-//   <SD>/kaihen/bin/ro/main        (from the release root)
-//   <SD>/kaihen/bin/bootstrap.bin  (from the release root)
+//   <SD>/kaihen/system.json
+//   <SD>/switch/ounceshell/ounceshell.nro
+//   <SD>/kaihen/bin/bootstrap.bin
 //   <SD>/kaihen/licenses/...
 //
-// Older flat releases are copied to the older layout:
+// 20261123's root ro/main and older flat releases are copied to their layout:
 //   <SD>/hbmenu.nro
 //   <SD>/kaihen/bin/{bootstrap.bin,ro/main,hen/main,game/main}
 //   <SD>/switch/*.nro
