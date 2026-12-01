@@ -200,6 +200,7 @@
   <section id="pane-exploit" class="pane active">
     <div class="buttons">
       <button id="kaihenAuto" class="small" title="Download the latest kaiHEN release from GitHub, extract it into <repo>/kaihen, and delete the ZIP">Update kaiHEN (Auto-Download)</button>
+      <button id="kaihenAutoToggle" class="small" title="Automatically download a newer kaiHEN release when the controller checks">Auto-update kaiHEN: Off</button>
       <button id="updateCheck" class="small" title="Check the Seedsow FS kaiHEN repository for a newer version">Check for updates</button>
       <button id="updateDownload" class="small primary" style="display:none" title="Stop the GUI, download the new repository, update the folder, and restart"></button>
       <span id="updateNote" class="hint danger"></span>
@@ -547,6 +548,16 @@ $('kaihenReleases').addEventListener('click', () => {
 let kaihenStatus = null;
 let kaihenCheckedAt = 0;
 let kaihenLoggedTag = null;
+let kaihenAutoUpdate = false;
+try { kaihenAutoUpdate = localStorage.getItem('ns2jb.kaihenAutoUpdate') === '1'; } catch {}
+let kaihenAutoBusy = false;
+let kaihenAutoFailed = null;
+
+function renderKaihenAutoToggle() {
+  const button = $('kaihenAutoToggle');
+  button.textContent = `Auto-update kaiHEN: ${kaihenAutoUpdate ? 'On' : 'Off'}`;
+  button.classList.toggle('primary', kaihenAutoUpdate);
+}
 
 function updateKaihenBanner(status) {
   const banner = $('kaihenBanner');
@@ -587,7 +598,25 @@ function updateKaihenBanner(status) {
   banner.style.display = 'none';
 }
 
-async function checkKaihen(force = false) {
+async function autoUpdateKaihen(status) {
+  if (!kaihenAutoUpdate || !status?.ok) return false;
+  const needs = !status.upToDate || !status.local?.valid;
+  if (!needs) { kaihenAutoFailed = null; return false; }
+  const tag = status.latest?.tag || '';
+  if (kaihenAutoBusy || (tag && kaihenAutoFailed === tag)) return false;
+  kaihenAutoBusy = true;
+  addLine(`[gui] kaiHEN auto-update: ${tag || 'latest'} is not installed; downloading ...`);
+  const result = await runKaihenDownload($('kaihenAuto'), tag);
+  kaihenAutoBusy = false;
+  if (result.ok) {
+    kaihenAutoFailed = null;
+    return true;
+  }
+  kaihenAutoFailed = tag || null;
+  return false;
+}
+
+async function checkKaihen(force = false, skipAuto = false) {
   if (!force && kaihenStatus && Date.now() - kaihenCheckedAt < 5 * 60 * 1000) {
     updateKaihenBanner(kaihenStatus);
     return kaihenStatus;
@@ -599,6 +628,8 @@ async function checkKaihen(force = false) {
     kaihenCheckedAt = Date.now();
     updateKaihenBanner(j);
     if (!j.ok) addLine(`[gui] kaiHEN check failed: ${j.error || res.status}`);
+    if (!skipAuto && await autoUpdateKaihen(j))
+      return checkKaihen(true, true);
     return j;
   } catch (error) {
     addLine(`[gui] kaiHEN check failed: ${error.message}`);
@@ -606,7 +637,7 @@ async function checkKaihen(force = false) {
   }
 }
 
-async function downloadLatestKaihen(button) {
+async function runKaihenDownload(button, latestTag = null) {
   const original = button.textContent;
   button.disabled = true;
   let timer = null;
@@ -634,11 +665,18 @@ async function downloadLatestKaihen(button) {
   try {
     const res = await fetch('/api/kaihen/latest', {method: 'POST'});
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) { addLine(`[gui] kaiHEN auto-update: ${j.error || res.status}`); return; }
+    if (!res.ok) {
+      addLine(`[gui] kaiHEN auto-update: ${j.error || res.status}`);
+      if (latestTag) kaihenAutoFailed = latestTag;
+      return {ok: false, error: j.error || String(res.status)};
+    }
     addLine(`[gui] kaiHEN ${j.tag}: ${j.count} file(s) copied into kaihen/`);
-    await checkKaihen(true);
+    kaihenAutoFailed = null;
+    return {ok: true, result: j};
   } catch (error) {
     addLine(`[gui] kaiHEN auto-update failed: ${error.message}`);
+    if (latestTag) kaihenAutoFailed = latestTag;
+    return {ok: false, error: error.message};
   } finally {
     if (timer) clearInterval(timer);
     button.disabled = false;
@@ -646,8 +684,22 @@ async function downloadLatestKaihen(button) {
   }
 }
 
+async function downloadLatestKaihen(button) {
+  const result = await runKaihenDownload(button, kaihenStatus?.latest?.tag || null);
+  await checkKaihen(true);
+  return result;
+}
+
 $('kaihenAuto').addEventListener('click', () => downloadLatestKaihen($('kaihenAuto')));
 $('kaihenBannerDownload').addEventListener('click', () => downloadLatestKaihen($('kaihenBannerDownload')));
+$('kaihenAutoToggle').addEventListener('click', async () => {
+  kaihenAutoUpdate = !kaihenAutoUpdate;
+  try { localStorage.setItem('ns2jb.kaihenAutoUpdate', kaihenAutoUpdate ? '1' : '0'); } catch {}
+  kaihenAutoFailed = null;
+  renderKaihenAutoToggle();
+  addLine(`[gui] kaiHEN auto-update ${kaihenAutoUpdate ? 'enabled' : 'disabled'}.`);
+  if (kaihenAutoUpdate) await checkKaihen(true);
+});
 
 $('consoleOnlyUpload').addEventListener('click', async () => {
   const button = $('consoleOnlyUpload');
@@ -1004,6 +1056,7 @@ async function catchUp() {
 setInterval(catchUp, 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(); });
 catchUp();
+renderKaihenAutoToggle();
 checkKaihen();
 </script>
 </body>
