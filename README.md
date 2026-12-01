@@ -96,9 +96,9 @@ waits until the latest release is installed when the check succeeds. If GitHub
 cannot be reached, the check does not block the run.
 
 **Auto-update kaiHEN** next to the download button toggles automatic
-downloading. When it is on, the controller downloads a newer release as soon as
-a check finds it, instead of only showing the banner. The setting is kept in
-the browser.
+downloading. It is on by default. When it is on, the controller downloads a
+newer release as soon as a check finds it, instead of only showing the banner.
+The setting is kept in the browser.
 
 ### Updating this kit
 

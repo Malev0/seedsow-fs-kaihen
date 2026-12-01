@@ -200,7 +200,7 @@
   <section id="pane-exploit" class="pane active">
     <div class="buttons">
       <button id="kaihenAuto" class="small" title="Download the latest kaiHEN release from GitHub, extract it into <repo>/kaihen, and delete the ZIP">Update kaiHEN (Auto-Download)</button>
-      <button id="kaihenAutoToggle" class="small" title="Automatically download a newer kaiHEN release when the controller checks">Auto-update kaiHEN: Off</button>
+      <button id="kaihenAutoToggle" class="small primary" title="Automatically download a newer kaiHEN release when the controller checks">Auto-update kaiHEN: On</button>
       <button id="updateCheck" class="small" title="Check the Seedsow FS kaiHEN repository for a newer version">Check for updates</button>
       <button id="updateDownload" class="small primary" style="display:none" title="Stop the GUI, download the new repository, update the folder, and restart"></button>
       <span id="updateNote" class="hint danger"></span>
@@ -548,8 +548,12 @@ $('kaihenReleases').addEventListener('click', () => {
 let kaihenStatus = null;
 let kaihenCheckedAt = 0;
 let kaihenLoggedTag = null;
-let kaihenAutoUpdate = false;
-try { kaihenAutoUpdate = localStorage.getItem('ns2jb.kaihenAutoUpdate') === '1'; } catch {}
+let kaihenAutoUpdate = true;
+try {
+  const savedAuto = localStorage.getItem('ns2jb.kaihenAutoUpdate');
+  if (savedAuto === '0') kaihenAutoUpdate = false;
+  else if (savedAuto === '1') kaihenAutoUpdate = true;
+} catch {}
 let kaihenAutoBusy = false;
 let kaihenAutoFailed = null;
 
