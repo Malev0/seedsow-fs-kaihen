@@ -7,8 +7,7 @@ A small local GUI for the two one-time steps of the on-console *Seedsow Lullaby*
 2. **Save upload** — upload the 24 Lua modules in `lua/` to the console's `save:/` through the
    launcher's HTTP server, then commit the save.
 
-Everything else (the exploit itself) runs on the console from `save:/` — see the
-`seedsow-semi-untethered` project for the Lua modules.
+Run exploitA to start the exploit. Always hard reboot on a failure (hold power button for 15 seconds)
 
 ## Run
 
