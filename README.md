@@ -96,5 +96,7 @@ kaihen/                      cached kaiHEN release (not committed)
 ## Credits
 
 The exploit chain and the Lua modules build on `ns2jb` (pepsipu, kurumuz), `kaiHEN` / `libounce`
-(ouncebrew), `CivSwitchFS` (Slapah, ItsNerisma), `switch-artemis-launcher` (alula) and
-`seedsow-semi-untethered` (rushinz, Malev0, manupear, McGlowSticks, TheCrazy8).
+(ouncebrew team), `CivSwitchFS` (Slapah, ItsNerisma, s8n), `switch-artemis-launcher` (alula) and
+`seedsow-semi-untethered` (rushinz).
+
+Biggest thanks to rushinz for improving upon my original exploit.
