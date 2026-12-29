@@ -2,35 +2,35 @@
 'use strict';
 // Prepare an SD card for the console-only (semi-untethered) chain.
 //
-// Downloads the latest kaiHEN release into <repo>/kaihen if it is missing, asks
-// for the SD card root with the native folder picker, then copies the release
-// there, replacing files with the same names.
+// Uses the kaiHEN release cached in <repo>/kaihen (downloading the latest one
+// from GitHub when it is missing, or installing the release given with --from),
+// asks for the SD card root with the native folder picker, and copies the
+// release onto the card:
 //
-// kaiHEN 20261128+ ships an sdcard/ folder that mirrors the card:
 //   <SD>/hbmenu.nro
+//   <SD>/kaihen/bin/bootstrap.bin        (the release's bootstrap.bin)
 //   <SD>/kaihen/bin/ro/main
 //   <SD>/kaihen/bin/hen/main
 //   <SD>/kaihen/bin/game/main
+//   <SD>/kaihen/bin/attach/subsdk        (kaiHEN 1.0.0+)
 //   <SD>/kaihen/lib/*.so*
 //   <SD>/kaihen/system.json
-//   <SD>/switch/ounceshell/ounceshell.nro
-//   <SD>/kaihen/bin/bootstrap.bin
 //   <SD>/kaihen/licenses/...
+//   <SD>/switch/...
 //
-// 20261123's root ro/main and older flat releases are copied to their layout:
-//   <SD>/hbmenu.nro
-//   <SD>/kaihen/bin/{bootstrap.bin,ro/main,hen/main,game/main}
-//   <SD>/switch/*.nro
-//   <SD>/kaihen/...                (mirror of <repo>/kaihen)
+// kaiHEN releases ship an sdcard/ folder that mirrors the card; the release's
+// top-level bootstrap.bin is placed in kaihen/bin (where the exploit looks for
+// it first). Older flat releases are copied to the same layout.
 //
 // Usage:
-//   node tools/prepare-sd.cjs                 (native folder picker)
-//   node tools/prepare-sd.cjs --target E:\    (no picker; useful for tests)
+//   node tools/prepare-sd.cjs                    (native folder picker)
+//   node tools/prepare-sd.cjs --target E:\       (no picker; useful for tests)
+//   node tools/prepare-sd.cjs --from <zip|dir>   (install a local release first)
 
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const {hasRelease, updateFromLatest} = require('./kaihen-release.cjs');
+const {hasRelease, updateFromLatest, installFromZip, installFromFolder} = require('./kaihen-release.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const KAIHEN = path.join(ROOT, 'kaihen');
@@ -101,10 +101,9 @@ function copyTree(source, target) {
 
 function copyRelease(target) {
   log('Copying kaiHEN to ' + target + ' ...');
-  // kaiHEN 20261123+ ships sdcard/ already laid out as the card: the menu,
-  // kaiHEN, the game loader, the shared libraries and the programs.
   const sdcard = path.join(KAIHEN, 'sdcard');
   if (fs.existsSync(sdcard)) {
+    // kaiHEN 20261123+ ships sdcard/ already laid out as the card.
     copyTree(sdcard, target);
     // 20261128 moved OunceShell into switch/ounceshell/ounceshell.nro.
     const oldProgram = path.join(target, 'switch', 'ounceshell.nro');
@@ -112,52 +111,78 @@ function copyRelease(target) {
       fs.rmSync(oldProgram, {force: true});
       log('  removed ' + oldProgram);
     }
-    // The console-only port reads these two from /kaihen/bin.
+    // The release's top-level bootstrap.bin goes to kaihen/bin, where the
+    // exploit looks for it first.
+    if (!copyFile(path.join(KAIHEN, 'bootstrap.bin'), path.join(target, 'kaihen', 'bin', 'bootstrap.bin')))
+      throw Error('the kaiHEN release has no bootstrap.bin');
     copyFile(path.join(KAIHEN, 'ro', 'main'), path.join(target, 'kaihen', 'bin', 'ro', 'main'));
-    copyFile(path.join(KAIHEN, 'bootstrap.bin'), path.join(target, 'kaihen', 'bin', 'bootstrap.bin'));
     copyTree(path.join(KAIHEN, 'licenses'), path.join(target, 'kaihen', 'licenses'));
-    return;
-  }
-  // Older flat release: mirror the local kaihen folder, then place the
-  // documented SD layout too. Remove the new-layout shared libraries and
-  // sdcard mirror so the card does not keep stale 20261123 files.
-  for (const stale of ['lib', 'sdcard']) {
-    const pathName = path.join(target, 'kaihen', stale);
-    if (!fs.existsSync(pathName)) continue;
-    fs.rmSync(pathName, {recursive: true, force: true});
-    log('  removed ' + pathName);
-  }
-  copyTree(KAIHEN, path.join(target, 'kaihen'));
-  copyFile(path.join(KAIHEN, 'hbmenu.nro'), path.join(target, 'hbmenu.nro'));
-  for (const relative of ['bootstrap.bin', 'ro/main', 'hen/main', 'game/main'])
-    copyFile(path.join(KAIHEN, relative), path.join(target, 'kaihen', 'bin', relative));
+  } else {
+    // Older flat release: mirror the local kaihen folder, then place the
+    // documented SD layout too. Remove the new-layout shared libraries and
+    // sdcard mirror so the card does not keep stale files.
+    for (const stale of ['lib', 'sdcard']) {
+      const pathName = path.join(target, 'kaihen', stale);
+      if (!fs.existsSync(pathName)) continue;
+      fs.rmSync(pathName, {recursive: true, force: true});
+      log('  removed ' + pathName);
+    }
+    copyTree(KAIHEN, path.join(target, 'kaihen'));
+    copyFile(path.join(KAIHEN, 'hbmenu.nro'), path.join(target, 'hbmenu.nro'));
+    for (const relative of ['bootstrap.bin', 'ro/main', 'hen/main', 'game/main'])
+      copyFile(path.join(KAIHEN, relative), path.join(target, 'kaihen', 'bin', relative));
 
-  const programs = path.join(KAIHEN, 'programs');
-  if (fs.existsSync(programs)) {
-    for (const entry of fs.readdirSync(programs, {withFileTypes: true})) {
-      if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.nro')) continue;
-      copyFile(path.join(programs, entry.name), path.join(target, 'switch', entry.name));
+    const programs = path.join(KAIHEN, 'programs');
+    if (fs.existsSync(programs)) {
+      for (const entry of fs.readdirSync(programs, {withFileTypes: true})) {
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.nro')) continue;
+        copyFile(path.join(programs, entry.name), path.join(target, 'switch', entry.name));
+      }
     }
   }
+
+  const required = [
+    'kaihen/bin/bootstrap.bin',
+    'kaihen/bin/ro/main',
+    'kaihen/bin/hen/main',
+    'kaihen/bin/game/main',
+  ];
+  const missing = required.filter(rel => !fs.existsSync(path.join(target, rel)));
+  if (missing.length) throw Error('SD card is missing ' + missing.join(', '));
+  log('Verified: ' + required.join(', '));
 }
 
 async function main() {
   const argv = process.argv.slice(2);
   let target = null;
+  let from = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--target') {
       target = argv[++i];
       if (!target) throw Error('--target needs a folder');
+    } else if (argv[i] === '--from') {
+      from = argv[++i];
+      if (!from) throw Error('--from needs a zip file or a release folder');
     } else if (argv[i] === '-h' || argv[i] === '--help') {
-      console.log('usage: node tools/prepare-sd.cjs [--target <SD root>]');
+      console.log('usage: node tools/prepare-sd.cjs [--target <SD root>] [--from <zip|folder>]');
       return;
     } else throw Error('unknown argument: ' + argv[i]);
   }
 
-  if (!hasRelease(KAIHEN)) {
+  if (from) {
+    const source = path.resolve(from);
+    if (!fs.existsSync(source)) throw Error('not found: ' + source);
+    const result = fs.statSync(source).isDirectory()
+      ? installFromFolder(source)
+      : installFromZip(source);
+    log('Installed kaiHEN ' + (result.tag || '(local)') + ' (' + result.count + ' files).');
+  } else if (!hasRelease(KAIHEN)) {
     log('kaiHEN is not downloaded; downloading the latest release ...');
     const result = await updateFromLatest();
     log('Downloaded kaiHEN ' + result.tag + ' (' + result.count + ' files).');
+  } else {
+    const local = require('./kaihen-release.cjs').localRelease();
+    log('Using the kaiHEN release in ' + KAIHEN + (local.tag ? ' (' + local.tag + ')' : ''));
   }
 
   const picked = target || pickFolder();

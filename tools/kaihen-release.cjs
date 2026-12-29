@@ -1,12 +1,13 @@
 'use strict';
 // Download the latest kaiHEN release ZIP, extract it, copy the release into
-// <repo>/kaihen, and remove the temporary ZIP.
+// <repo>/kaihen, and remove the temporary ZIP. Also installs a local release
+// ZIP or folder (the GUI's "Use local kaiHEN release" and prepare-sd --from).
 //
-// kaiHEN 20261123+ ships bootstrap.bin and ro/main plus an sdcard/ folder that
-// mirrors the card. Older releases have the flat layout (hbmenu.nro, ro/main,
-// hen/main, game/main, programs/, licenses/). A release is allowed to wrap
-// either layout in one top-level folder; findReleaseRoot() handles both.
-const crypto = require('node:crypto');
+// kaiHEN releases ship bootstrap.bin plus an sdcard/ folder that mirrors the
+// card; older releases use the flat layout (hbmenu.nro, ro/main, hen/main,
+// game/main, programs/, licenses/). A release may wrap either layout in one
+// top-level folder; findReleaseRoot() handles both. The installed release is
+// recorded in <repo>/kaihen/release.json.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -17,14 +18,14 @@ const OWNER = 'ouncebrew';
 const REPO = 'kaihen';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`;
 const FALLBACK = {
-  tag: '20261117.1',
-  name: 'kaiHEN 20261117.1',
-  publishedAt: '2026-11-17T04:29:46Z',
-  htmlUrl: 'https://github.com/ouncebrew/kaihen/releases/tag/20261117.1',
+  tag: '1.0.0',
+  name: 'kaiHEN 1.0.0',
+  publishedAt: '2026-12-29T00:00:00Z',
+  htmlUrl: 'https://github.com/ouncebrew/kaihen/releases/tag/1.0.0',
   asset: {
-    name: 'kaiHEN-20261117.1.zip',
-    url: 'https://github.com/ouncebrew/kaihen/releases/download/20261117.1/kaiHEN-20261117.1.zip',
-    size: 12347885,
+    name: 'kaihen_1_0_0.zip',
+    url: 'https://github.com/ouncebrew/kaihen/releases/download/1.0.0/kaihen_1_0_0.zip',
+    size: 21482550,
   },
 };
 const KAIHEN = path.join(__dirname, '..', 'kaihen');
@@ -35,28 +36,41 @@ function tagDay(tag) {
   return match ? Number(match[1]) : 0;
 }
 
-// Known release fingerprints. The marker written by update() is the primary
-// version check; this lets a hand-copied release be recognized without one.
-const KNOWN_RELEASES = {
-  '20261123': {
-    'bootstrap.bin': '92481a1622ccde9978d789eec251d6d1d338c9bd1e6adbcc62f4057c2f188665',
-    'ro/main': 'b8f289cb47b435d726bc4fd1429620721697e2a5fcd08686cf33a62dad94437b',
-    'sdcard/kaihen/bin/hen/main': 'b4bc8e5610397181901048453bf18acce89a6818e53432e1460a07c41ab00cb7',
-    'sdcard/kaihen/bin/game/main': '6e88c054a8ba1d16a5d57bd38be61a196954ddafa8f5233c55c9e5bcd92143f5',
-  },
-  '20261117.1': {
-    'bootstrap.bin': '92481a1622ccde9978d789eec251d6d1d338c9bd1e6adbcc62f4057c2f188665',
-    'ro/main': '2e577a4c680a3ba580bcda2f8d41ada443cb33cad79e06230ce4bcf6700661b7',
-    'hen/main': 'b4f161e36482d50de006b3caee909eb8413a42b6593a602324cface3d2a5ead9',
-    'game/main': 'cd57628d91f11784085c858438fb392add20c6126bf7411c43d5a3dc83048874',
-  },
-  '20261128': {
-    'bootstrap.bin': '5cc07ff55890d0653a826e9038bbedfb28ec9e7213f62380f5eeb3c543c79753',
-    'ro/main': 'cf0b7c22816b1b2edd4901f82dcedf61a6699ee050e6c4092ea0b32588c0d952',
-    'sdcard/kaihen/bin/hen/main': '607b33247c099ddad93f28e70b5cc73ca5a4c13911c1b5189e131e5e9ee0e8a1',
-    'sdcard/kaihen/bin/game/main': 'b988d45167ac52e1fa777fe71fcde1a21c92d29512f0540c1f7402a3462e161e',
-  },
-};
+function versionParts(tag) {
+  const text = String(tag || '');
+  if (!/^\d+(?:\.\d+)*$/.test(text)) return null;
+  return text.split('.').map(Number);
+}
+
+// A local release from the same day or later is acceptable; a version tag
+// (1.0.0) compares numerically against another version tag.
+function localAtLeast(localTag, latestTag) {
+  if (!localTag || !latestTag) return false;
+  if (localTag === latestTag) return true;
+  const a = versionParts(localTag);
+  const b = versionParts(latestTag);
+  if (a && b) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return true;
+  }
+  const localDay = tagDay(localTag);
+  const latestDay = tagDay(latestTag);
+  return Boolean(localDay && latestDay && localDay >= latestDay);
+}
+
+// The release tag from a release file name: kaihen_1_0_0.zip -> 1.0.0,
+// kaiHEN-20261128.1.zip -> 20261128.1.
+function tagFromName(name) {
+  const text = String(name || '');
+  let match = text.match(/kaihen[_-](\d+)_(\d+)_(\d+)/i);
+  if (match) return `${Number(match[1])}.${Number(match[2])}.${Number(match[3])}`;
+  match = text.match(/kaihen[-_](\d{8}(?:\.\d+)?)/i);
+  if (match) return match[1];
+  return null;
+}
 
 function hasRelease(dir) {
   try { return isRelease(dir); } catch { return false; }
@@ -93,45 +107,17 @@ async function latest(options = {}) {
   return {...FALLBACK, asset: {...FALLBACK.asset}};
 }
 
-function sha256(file) {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-}
-
-function matches(dir, files) {
-  return Object.entries(files).every(([relative, hash]) => {
-    try { return sha256(path.join(dir, relative)) === hash; } catch { return false; }
-  });
-}
-
 function readMarker() {
   try { return JSON.parse(fs.readFileSync(MARKER, 'utf8')); } catch { return null; }
 }
 
-// A local release from the same day or later is acceptable: the 20261123 tag
-// uses the new sdcard/ layout even while the latest actual release is the
-// older flat 20261117.1.
-function localAtLeast(localTag, latestTag) {
-  if (!localTag || !latestTag) return false;
-  if (localTag === latestTag) return true;
-  const localDay = tagDay(localTag);
-  const latestDay = tagDay(latestTag);
-  return Boolean(localDay && latestDay && localDay >= latestDay);
-}
-
-// What is actually installed in kaihen/. The marker is authoritative for a
-// release the kit installed; the hashes recognize a hand-copied known release.
+// What is actually installed in kaihen/: the marker written by update().
 function localRelease() {
   const valid = hasRelease(KAIHEN);
   const marker = readMarker();
   if (marker?.tag) {
-    const known = KNOWN_RELEASES[marker.tag];
-    if (known && !matches(KAIHEN, known))
-      return {tag: null, valid, source: 'marker-mismatch', markerTag: marker.tag};
     return {tag: marker.tag, valid, name: marker.name || null,
       source: 'marker', installedAt: marker.installedAt || null};
-  }
-  for (const [tag, files] of Object.entries(KNOWN_RELEASES)) {
-    if (matches(KAIHEN, files)) return {tag, valid, source: 'hash'};
   }
   return {tag: null, valid, source: valid ? 'layout' : (marker ? 'marker-no-tag' : 'none')};
 }
@@ -161,7 +147,7 @@ async function updateFromLatest(options = {}) {
     } catch (error) {
       if (/HTTP 404/.test(error.message))
         throw Error(`kaiHEN ${info.tag} has no downloadable release asset (the GitHub release was removed). ` +
-          `Use Update kaiHEN (local folder) with the ${info.tag} release ZIP.`);
+          `Use Update kaiHEN (local file) with the ${info.tag} release ZIP.`);
       throw error;
     }
     if (onProgress) onProgress({phase: 'extracting', received: total, total, percent: 100});
@@ -178,8 +164,28 @@ async function updateFromLatest(options = {}) {
   }
 }
 
-module.exports = {latest, updateFromLatest, findReleaseRoot, hasRelease,
-  localRelease, status, KNOWN_RELEASES};
+function installFromZip(zipFile, meta = {}) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ns2-kaihen-'));
+  try {
+    const extracted = path.join(temp, 'release');
+    extract(zipFile, extracted);
+    const root = findReleaseRoot(extracted);
+    const tag = meta.tag || tagFromName(path.basename(zipFile));
+    const result = update(root, {...meta, tag, name: meta.name || path.basename(zipFile)});
+    return {tag: tag || null, target: result.target, files: result.files, count: result.count};
+  } finally {
+    try { fs.rmSync(temp, {recursive: true, force: true}); } catch {}
+  }
+}
+
+function installFromFolder(folder, meta = {}) {
+  const tag = meta.tag || tagFromName(path.basename(folder));
+  const result = update(folder, {...meta, tag, name: meta.name || path.basename(folder)});
+  return {tag: tag || null, target: result.target, files: result.files, count: result.count};
+}
+
+module.exports = {latest, updateFromLatest, installFromZip, installFromFolder,
+  findReleaseRoot, hasRelease, localRelease, status, tagFromName};
 
 if (require.main === module) {
   const mode = process.argv.includes('--status') ? 'status'

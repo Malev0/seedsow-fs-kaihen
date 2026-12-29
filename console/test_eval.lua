@@ -1,1 +1,0 @@
-print("bridge-ok")

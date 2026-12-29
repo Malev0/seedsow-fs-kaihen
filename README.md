@@ -1,253 +1,100 @@
-# Seedsow FS exploit
+# seedsow-fs-kaihen — SD card setup & save upload GUI
 
-Runs kaiHEN on a retail Switch 2 by driving the FS exploit from a Seedsow
-Lullaby Demo/Full Game save, then lets you launch homebrew with the usual hold-R shortcut.
+A small local GUI for the two one-time steps of the on-console *Seedsow Lullaby* exploit:
 
-Tested on firmware 23.0.1.
+1. **SD card setup** — get a kaiHEN release (downloaded from the latest GitHub release, or a
+   local release ZIP) and copy it onto the SD card.
+2. **Save upload** — upload the 24 Lua modules in `lua/` to the console's `save:/` through the
+   launcher's HTTP server, then commit the save.
 
-> [!WARNING]
-> **Brick risk.** Both the PC-driven version and the console-only
-> (semi-untethered) version exercise the FS exploit and have the potential to
-> **brick your Switch**. Back up the launcher save to another profile before
-> using the console-only save, and use everything here at your own risk.
+Everything else (the exploit itself) runs on the console from `save:/` — see the
+`seedsow-semi-untethered` project for the Lua modules.
 
----
+## Run
 
-## What you need
+- **Windows:** double-click `start-gui.bat` (or `node gui/ns2-gui.cjs`).
+- **Linux:** `./start-gui.sh`
+- **macOS:** `./start-gui.command`
 
-- A Switch 2 with **Seedsow Lullaby Demo/Full Game** installed, with alula's seedsow save.
-- A PC on the same network as the console (wifi or ethernet), with **Node.js 20+** on `PATH` (Windows, Linux or macOS).
-- The console's SD card inserted (express or non-express, if you have the exFAT update you can use fat32 or exFAT, if not use fat32).
-- Optional: A controller bridge: any program that implements the small HTTP API described below. You can use the automatic retry feature with a controller bridge.
+The GUI opens at <http://127.0.0.1:31338>. `stop-gui.bat` / `stop-gui.sh` stop it.
 
-## Setup (once)
+## SD card setup
 
-1. Copy this folder anywhere on the PC.
-2. The repository contains an empty `kaihen/` folder. Let the kit download a
-   kaiHEN release, or put one there yourself (see below).
-3. Put the console's address in `tools/console-host.txt` (one line, e.g.
-   `192.168.1.50`). If the file is missing, copy
-   `tools/console-host.example.txt` and edit it, or pass `--ip` to the command
-   line runner.
-4. Optional: copy `controller-connection.example.json` to
-   `controller-connection.json`, set your controller bridge's `host` and `port`,
-   and make sure the bridge is running.
+The **SD card setup** panel shows the kaiHEN release cached in `kaihen/` and the latest GitHub
+release (`ouncebrew/kaihen`), with two ways to install a release into the cache:
 
-## kaiHEN release
+- **Download latest kaiHEN** — fetches the latest release ZIP from GitHub, extracts it and
+  installs it into `kaihen/`.
+- **Use local kaiHEN .zip…** — installs a release ZIP you already have (for example
+  `kaihen_1_0_0.zip`).
 
-The repository contains an empty `kaihen/` folder and does not ship kaiHEN
-itself. The kit can download the latest release for you, or you can point it at
-a folder you already have.
-
-**GUI:** press **Update kaiHEN (Auto-Download)**. It downloads the latest
-release from <https://github.com/ouncebrew/kaihen/releases>, extracts the ZIP
-into `kaihen/`, and deletes the ZIP. It works on Windows, Linux and macOS.
-
-**CLI:**
-
-```
-node ns2-run.cjs --update-kaihen-latest
-```
-
-Both replace the release files, so copy any local changes aside first. The kit
-no longer needs the old local `bootstrap.bin` patch: kaiHEN 20261123 already
-polls the mount gate, and the kit appends its host-side try-wait adapter.
-
-If you already have an unpacked release, press **Update kaiHEN (local folder)**
-in the controller and choose the folder (the browser uploads it into `kaihen/`),
-or run:
-
-```
-node tools/update-kaihen.cjs <folder>
-```
-
-**Open kaiHEN releases** opens the release page in the browser. `kaihen/` is
-git-ignored, so replacing its contents never touches the rest of this repository.
-
-kaiHEN **20261128** and newer ship an `sdcard/` folder that mirrors the card:
+**Prepare SD card** copies the cached release onto the SD card root (the folder containing
+`Nintendo/` and `switch/`). Leave the path blank to pick the folder in a native dialog.
+It writes:
 
 ```text
-kaihen/bootstrap.bin
-kaihen/sdcard/kaihen/bin/ro/main
-kaihen/sdcard/kaihen/bin/hen/main
-kaihen/sdcard/kaihen/bin/game/main
-kaihen/sdcard/kaihen/lib/*.so*
-kaihen/sdcard/kaihen/system.json
-kaihen/sdcard/hbmenu.nro
-kaihen/sdcard/switch/ounceshell/ounceshell.nro
-kaihen/licenses/...
+<SD>/
+├── hbmenu.nro
+├── kaihen/
+│   ├── bin/
+│   │   ├── bootstrap.bin        # the release's bootstrap.bin (looked up here first)
+│   │   ├── ro/main
+│   │   ├── hen/main
+│   │   ├── game/main
+│   │   ├── attach/subsdk        # kaiHEN 1.0.0+
+│   │   └── creport/rtld         # kaiHEN 1.0.0 (optional crash reporter)
+│   ├── lib/*.so*
+│   ├── system.json
+│   └── licenses/...
+└── switch/...
 ```
 
-The kit stages every file under `sdcard/` to the same path on the card, and
-copies `sdcard/kaihen/bin/ro/main` to `kaihen/ro/main` for the PC pipeline.
-It also accepts 20261123's root `ro/main` and older flat releases
-(`hbmenu.nro`, `hen/main`, `game/main`, `programs/`). The `kaihen/lib` shared
-libraries are required by dynamically linked homebrew.
+The exploit looks for `bootstrap.bin` in this order: `/kaihen/bin/bootstrap.bin`,
+`/kaihen/bootstrap.bin`, `/bootstrap.bin`.
 
-kaiHEN 20261123 needs ns2jb from **24 November 2026 (commit `ae33da1`) or
-later**, which copies the release's `sdcard/` folder. This kit implements that
-staging itself, so a separate ns2jb checkout is not needed; if you use upstream
-ns2jb directly, update it to `ae33da1` or later.
+The same step is available from the command line:
 
-On startup, the controller checks `kaihen/` against the latest GitHub release
-using the installed release marker or the key-file hashes. If the release is
-missing or older, a banner at the top offers a download button. An older but
-valid release does not block **Start**; the controller logs the available
-version and starts with the installed layout. A missing release still blocks
-until kaiHEN is installed. If GitHub cannot be reached, the check does not
-block the run.
-
-### Updating this kit
-
-**GUI:** press **Check for updates**. If a newer integer version exists, a
-**New update found: Vx, download?** button appears. Clicking it refuses while a
-run is active; otherwise it downloads the new repository, stops the GUI,
-replaces the kit files, keeps `kaihen/`, `runs/`, `env.local.txt` and
-`tools/console-host.txt`, updates its own updater script, and restarts the GUI.
-
-**CLI:**
-
-```
-node ns2-run.cjs --check-updates   # report whether a newer version exists
-node ns2-run.cjs --self-update     # download and apply it
-node ns2-run.cjs --version         # print the local version
+```sh
+node tools/prepare-sd.cjs                      # folder dialog
+node tools/prepare-sd.cjs --target E:\         # explicit SD root
+node tools/prepare-sd.cjs --from kaihen_1_0_0.zip --target E:\   # install a local release first
 ```
 
-`version.json` contains one integer (`{"version": 1}`). Bump that number when
-you publish a new version of this kit.
+## Save upload
 
-## Running it
+Press **Y** at the Seedsow Lullaby launcher so its HTTP server (port 8080) is running, set the
+console's IP in the **Console** panel, then click **Upload save to console**. The GUI runs
+`tools/upload-semi-untethered.cjs --host <ip>`, which:
 
-1. Start the controller: **`start-gui.bat`** on Windows, **`start-gui.command`**
-   on macOS, **`./start-gui.sh`** on Linux. It opens in your browser.
-2. Start **Seedsow Lullaby Demo/Full Game** on the console and press **Y** when the
-   launcher asks.
-3. Press **Start** in the controller.
-4. If a run fails, restart the app and try again. If you fail 8 times in a row, restart your console. If your console is frozen, hold the power button down for 15 seconds, then power it back on.
-4. Wait for the run to finish. When the log says **kaiHEN is running**, press
-   **HOME** on the console, quit Seedsow, and **hold R while starting a native switch 2 game. After it loads, close the game, and reopen it a second time while holding R to access HBMenu**.
+- strips Lua comments and checks every file against the 28,600-byte wire cap,
+- uploads the 24 modules in `lua/` to `save:/`,
+- invokes `nn::fs::CommitSaveData("save")` so they persist across reboots.
 
-To stop the controller later, run **stop-gui.bat** (Windows), **stop-gui.command** (macOS) or **./stop-gui.sh** (Linux); closing the browser tab does not stop it. It stops the controller, any run it started, the bridge and the console loop.
+From the command line:
 
-If a run fails, the controller does the **Attempt failed** cleanup automatically:
-it stops the run and the bridge and marks the boot used. Relaunch Seedsow, press
-**Y**, then press **Start**. The **Attempt failed** button does the same by hand.
-A power cycle is only needed when the console itself stops responding.
+```sh
+node tools/upload-semi-untethered.cjs --check                # verify wire sizes locally
+node tools/upload-semi-untethered.cjs --host 192.168.1.50    # upload
+```
 
-**Restart Game** does the same but also walks through the console's menus, which
-is handy when the console is on an unexpected screen.
-
-### Controller panel
-
-The controller panel sends button presses (A, B, X, Y, D-pad, sticks, HOME,
-CAPTURE, …), runs saved button sequences and has **Release all** to drop queued
-presses.
-
-## Console-only (semi-untethered) save
-
-The console-only chain from
-[rushinz/seedsow-semi-untethered](https://gitlab.com/rushinz/seedsow-semi-untethered)
-runs entirely inside the Seedsow launcher. The PC is only used for the
-one-time upload and for preparing the SD card.
-
-**Before uploading, use a save editor to copy alula's launcher save to another
-profile. Upload the console-only save to that second profile; keep your main
-profile's save clean for the PC version.** The upload does not modify the stock
-`save:/core.lua`, `save:/inject.iet`, `save:/inject.lua`, or `save:/http.lua`.
-
-1. Switch the console to the second profile, launch Seedsow Lullaby, and press
-   **Y** at the launcher.
-2. In the controller, press **Upload Console-Only Save**. The uploader checks
-   the latest `main` commit on the rushinz GitLab repo and downloads the 14
-   modules if the cached commit differs. It verifies the prepared wire size,
-   uploads the modules, creates the A aliases, cleans `/hole`, and commits the
-   save. From a terminal, the same upload is
-   `node console-only/upload.cjs --host <console-ip>` (or `--ip`); without an
-   address it uses `NS2_CONSOLE` or `tools/console-host.txt`.
-3. Relaunch Seedsow Lullaby.
-4. Press **A** at the launcher (`exploita2.lua` → `s2_main.lua`) and wait for:
-
-   ```text
-   KH: === READY! Close Seedsow Lullaby and hold R while launching a game ===
-   ```
-
-5. Close Seedsow and hold **R** while launching a game to open hbmenu.
-
-The launcher update keeps **Y : HTTP server (port 8080)**, so the normal PC flow
-still works with the console-only save installed: launch Seedsow, press **Y**,
-then press **Start** in the controller.
-
-### Prepare SD
-
-The console-only chain reads kaiHEN from the SD card. Press **Prepare SD** in
-the controller and choose the SD card's root folder. Sd card must be inserted in your pc to do this. If `kaihen/` is missing,
-the kit downloads the latest release first, then copies:
+## Repository layout
 
 ```text
-<SD>/hbmenu.nro
-<SD>/kaihen/bin/ro/main
-<SD>/kaihen/bin/hen/main
-<SD>/kaihen/bin/game/main
-<SD>/kaihen/lib/*.so*          (libounce, libstdc++, Vulkan, OpenGL)
-<SD>/kaihen/system.json
-<SD>/switch/ounceshell/ounceshell.nro
-<SD>/kaihen/bin/bootstrap.bin
-<SD>/kaihen/licenses/...
+gui/ns2-gui.cjs              local HTTP server (state, log, upload, kaiHEN, SD setup)
+gui/ns2-gui.html             the single page
+lua/                         the 24 on-console Lua 5.1 modules
+tools/upload-semi-untethered.cjs   comment stripping, wire-cap check, save:/ upload
+tools/prepare-sd.cjs         copy the kaiHEN release to the SD card
+tools/kaihen-release.cjs     download / install kaiHEN releases (GitHub or local)
+tools/update-kaihen.cjs      release layout checks and the kaihen/ cache update
+tools/zip.cjs                dependency-free download and ZIP extraction
+tools/console-host.cjs       read/write tools/console-host.txt
+launch/, start-gui.*, stop-gui.*   start/stop scripts
+kaihen/                      cached kaiHEN release (not committed)
 ```
-
-For kaiHEN **20261128** and newer, the kit copies the release's `sdcard/`
-folder to the card root, including `kaihen/bin/ro/main`, `kaihen/system.json`
-and the nested `switch/ounceshell/ounceshell.nro`, then adds `bootstrap.bin`
-under `/kaihen/bin`. It also accepts 20261123's root `ro/main` and older flat
-releases. The `kaihen/lib` libraries are required by dynamically linked
-homebrew. Existing files with the same names are replaced. The full
-console-only instructions are in [`console-only/README.md`](console-only/README.md).
-
-Running the exploit also updates the card. The PC flow stages the release's
-`sdcard/` tree on every run. The console-only port copies an extracted release
-folder on the card into `/kaihen/` and `/switch/` when the installed `ro/main`
-differs from the release's.
-
-## Command line
-
-The same run can be started without the browser:
-
-```
-node ns2-run.cjs
-```
-
-Options: `--ip <address>` to save the console address to `tools/console-host.txt`
-before the run, `--dir <kaiHEN folder>` to use a different kaiHEN release,
-`--update-kaihen <folder>` to replace the one in `kaihen/`, `--no-setup` to skip
-the console setup step, `--probe` to stop after the RO replacement.
-
-## Configuration
-
-`env.txt` holds the run configuration and is already set to the working values.
-A machine can override any of them in `env.local.txt` (create it next to
-`env.txt`; it is read second and wins). Addresses and tokens do not go in either
-file - they belong in `tools/console-host.txt` and
-`controller-connection.json`.
-
-## Writing a controller
-
-Any controller - Pico W, ESP32, a PC applet, a phone - can drive this, because
-the controller is just a small HTTP API: `status`, `press`, `release`, `tap`,
-`sequence` and `stop`, with an optional bearer token. No changes to this
-repository are needed.
-
-See **[CONTROLLER.md](CONTROLLER.md)** for the calls, the button names, the
-timing rules and a complete example bridge.
-
----
 
 ## Credits
 
-- [alula/switch-artemis-launcher](https://github.com/alula/switch-artemis-launcher) - the Seedsow launcher save this runs on
-- [kurumuz](https://github.com/kurumuz) - kaiHEN, ns2jb fork
-- [rushinz/seedsow-semi-untethered](https://gitlab.com/rushinz/seedsow-semi-untethered) - the standalone on-console Lua port used by the console-only save
-- [manupear](https://github.com/manupear) - contributing to this projects development
-- [McGlowSticks](https://github.com/McGlowSticks) - contributing to the development of this project
-- [aveao](https://github.com/aveao) - contributing to the development of this project
-- [TheCrazy8](https://github.com/TheCrazy8) - Testing on the full version of the game
-- LLM's were used in the development on this project
+The exploit chain and the Lua modules build on `ns2jb` (pepsipu, kurumuz), `kaiHEN` / `libounce`
+(ouncebrew), `CivSwitchFS` (Slapah, ItsNerisma), `switch-artemis-launcher` (alula) and
+`seedsow-semi-untethered` (rushinz, Malev0, manupear, McGlowSticks, TheCrazy8).
